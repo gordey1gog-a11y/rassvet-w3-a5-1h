@@ -1,0 +1,39 @@
+name: Consolidate sealed base outputs
+on:
+  workflow_dispatch:
+    inputs:
+      panel_run:
+        required: true
+      verify_run:
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  combine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pandas pyarrow
+      - uses: actions/download-artifact@v4
+        with:
+          path: inputs
+          run-id: ${{ inputs.panel_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: checks
+          pattern: validation-*
+          run-id: ${{ inputs.verify_run }}
+          github-token: ${{ github.token }}
+      - run: python combine.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: base-tables
+          path: tables/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: base-parquet
+          path: merged/
+          compression-level: 0
+
