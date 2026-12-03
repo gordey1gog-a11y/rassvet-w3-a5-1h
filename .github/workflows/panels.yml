@@ -1,0 +1,43 @@
+name: Hourly features
+on:
+  workflow_dispatch:
+    inputs:
+      symbols:
+        required: true
+      run_id:
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  panel:
+    runs-on: ubuntu-latest
+    strategy:
+      max-parallel: 3
+      fail-fast: false
+      matrix:
+        sym: ${{ fromJSON(inputs.symbols) }}
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'pandas<3' numpy pyarrow requests numba scipy
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: hourly-*
+          path: official
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - env:
+          SYMBOL: ${{ matrix.sym }}
+        run: python panel.py "$SYMBOL"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: panel-${{ matrix.sym }}
+          path: panels/
+          compression-level: 0
+
