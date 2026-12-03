@@ -1,0 +1,48 @@
+name: Sealed funded outcomes and feature boundaries
+on:
+  workflow_dispatch:
+    inputs:
+      symbols:
+        required: true
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      max-parallel: 3
+      fail-fast: false
+      matrix:
+        sym: ${{ fromJSON(inputs.symbols) }}
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'pandas==2.3.3' 'numpy==2.2.6' 'scipy==1.15.3' pyarrow requests
+      - uses: actions/download-artifact@v4
+        with:
+          name: panel-${{ matrix.sym }}
+          path: reference
+          run-id: 47021594873
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: repair-${{ matrix.sym }}
+          path: repair
+          run-id: 47034426661
+          github-token: ${{ github.token }}
+      - run: curl --fail --location --retry 3 -o a5_public_funding_v1.parquet https://github.com/gordey1gog-a11y/rassvet-w3-a5-1h/releases/download/a5-public-settlements-v1/a5_public_funding_v1.parquet
+      - env:
+          SYMBOL: ${{ matrix.sym }}
+        run: python economic_inputs.py "$SYMBOL"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: economic-${{ matrix.sym }}
+          path: economic/
+
