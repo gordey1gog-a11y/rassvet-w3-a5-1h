@@ -79,7 +79,8 @@ def settlements(sym,first):
     assert f.t.max()<=SEAL
     if f.t.duplicated().any(): raise ValueError("Funding timestamp duplicate")
     f.index=utc(f.t)
-    f["funding_interval_hours"]=f.funding_interval_hours.fillna(f.t.diff().div(HOUR).round(2))
+    interval=f.get("funding_interval_hours",pd.Series(np.nan,index=f.index))
+    f["funding_interval_hours"]=interval.fillna(f.t.diff().div(HOUR).round(2))
     return f[["funding_rate","funding_interval_hours"]]
 def context(sym):
     chunks=[load_minutes(p,n,["close"]).close for p,n in prior(sym)]
