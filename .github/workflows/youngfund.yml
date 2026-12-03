@@ -1,0 +1,37 @@
+name: Young cohort settlement verification
+on:
+  workflow_dispatch:
+    inputs:
+      symbols:
+        required: true
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    strategy:
+      max-parallel: 3
+      fail-fast: false
+      matrix:
+        sym: ${{ fromJSON(inputs.symbols) }}
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'pandas<3' numpy pyarrow requests
+      - uses: actions/download-artifact@v4
+        with:
+          name: transfer-${{ matrix.sym }}
+          path: reference
+          run-id: ${{ (matrix.sym == 'UAIUSDT' || matrix.sym == 'JCTUSDT') && '47032862914' || '47028963205' }}
+          github-token: ${{ github.token }}
+      - env:
+          SYMBOL: ${{ matrix.sym }}
+        run: python young_funding.py "$SYMBOL"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: youngsettle-${{ matrix.sym }}
+          path: young_settlements/
+
