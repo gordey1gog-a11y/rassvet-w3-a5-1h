@@ -1,0 +1,37 @@
+name: Compact minute features and causal context inputs
+on:
+  workflow_dispatch:
+    inputs:
+      symbols:
+        required: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      max-parallel: 3
+      fail-fast: false
+      matrix:
+        sym: ${{ fromJSON(inputs.symbols) }}
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'pandas==2.3.3' 'numpy==2.2.6' pyarrow requests
+      - uses: actions/download-artifact@v4
+        with:
+          name: base-tables
+          path: audit
+          run-id: 47032652443
+          github-token: ${{ github.token }}
+      - env:
+          SYMBOL: ${{ matrix.sym }}
+        run: python compact_minute.py "$SYMBOL"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compact-${{ matrix.sym }}
+          path: compact/
+          compression-level: 0
