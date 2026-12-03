@@ -1,0 +1,58 @@
+name: Truncated raw checks and transfer panels
+on:
+  workflow_dispatch:
+    inputs:
+      symbols:
+        required: true
+      run_id:
+        required: true
+      youngs:
+        required: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      max-parallel: 3
+      fail-fast: false
+      matrix:
+        sym: ${{ fromJSON(inputs.symbols) }}
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'pandas<3' numpy pyarrow requests numba scipy
+      - uses: actions/download-artifact@v4
+        if: ${{ !contains(fromJSON(inputs.youngs), matrix.sym) }}
+        with:
+          name: panel-${{ matrix.sym }}
+          path: reference
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - env:
+          SYMBOL: ${{ matrix.sym }}
+          TRANSFER: ${{ contains(fromJSON(inputs.youngs), matrix.sym) }}
+        run: |
+          if [ "$TRANSFER" = "true" ]; then
+            python validate.py "$SYMBOL" --young
+          else
+            python validate.py "$SYMBOL"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: ${{ !contains(fromJSON(inputs.youngs), matrix.sym) }}
+        with:
+          name: validation-${{ matrix.sym }}
+          path: verification/
+      - uses: actions/upload-artifact@v4
+        if: ${{ contains(fromJSON(inputs.youngs), matrix.sym) }}
+        with:
+          name: transfer-${{ matrix.sym }}
+          path: panels/
+          compression-level: 0
+
