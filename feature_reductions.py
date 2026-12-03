@@ -50,8 +50,8 @@ def aggregate(code,positions,labels):
                 out[code[j],seed,side]+=labels[positions[j],seed,side]
     return out
 
-def main(s):
-    dest=Path("reductions");dest.mkdir(exist_ok=True)
+def main(s,strict=False):
+    dest=Path("strict" if strict else "reductions");dest.mkdir(exist_ok=True)
     base=Path("reference");economic=Path("economic")
     x=pd.read_parquet(next(base.rglob(s+".features.parquet")))
     x=x.drop(columns=["F_1h__GARCH__n128_utc_month_qml"],errors="ignore")
@@ -61,11 +61,11 @@ def main(s):
     t=x.index.to_numpy(dtype="datetime64[ms]").view("int64");assert t.max()<=SEAL
     l=pd.read_parquet(economic/(s+".labels.parquet"))
     if not l.index.equals(x.index):raise ValueError("Feature/outcome index mismatch")
-    gross=l.gross_4.to_numpy();cash=l.funding_long_marked_4.to_numpy()
+    gross=l.gross_4.to_numpy();cash=l["funding_long_strict_4" if strict else "funding_long_marked_4"].to_numpy()
     y=np.column_stack([gross-16-cash,-gross-16+cash])
     with gzip.open(economic/(s+".quantiles.json.gz"),"rt") as file:edges=json.load(file)
     names=list(x.columns);proof={c:sha(x[c].to_numpy(dtype="<f4")) for c in names}
-    bits(x,dest)
+    if not strict:bits(x,dest)
     for key,cut in edges["edges"].items():
         lag=key.endswith("-lag")
         q=pd.Period(key.split("-lag")[0],freq="Q")

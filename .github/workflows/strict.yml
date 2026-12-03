@@ -1,0 +1,53 @@
+name: Exact-funded feature reductions
+on:
+  workflow_dispatch:
+    inputs:
+      symbols:
+        required: true
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      max-parallel: 3
+      fail-fast: false
+      matrix:
+        sym: ${{ fromJSON(inputs.symbols) }}
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'pandas==2.3.3' 'numpy==2.2.6' 'scipy==1.15.3' pyarrow requests numba
+      - uses: actions/download-artifact@v4
+        with:
+          name: panel-${{ matrix.sym }}
+          path: reference
+          run-id: 47021594873
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: repair-${{ matrix.sym }}
+          path: repair
+          run-id: 47034426661
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: economic-${{ matrix.sym }}
+          path: economic
+          run-id: 47041956705
+          github-token: ${{ github.token }}
+      - env:
+          SYMBOL: ${{ matrix.sym }}
+        run: python strict_reductions.py "$SYMBOL"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: strict-${{ matrix.sym }}
+          path: strict/
+
