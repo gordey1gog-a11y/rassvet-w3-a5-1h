@@ -1,0 +1,33 @@
+name: Hourly archive
+on:
+  workflow_dispatch:
+    inputs:
+      symbols:
+        required: true
+        type: string
+jobs:
+  archive:
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        shard: [0, 1, 2]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy pandas pyarrow requests
+      - name: Verify and aggregate archives
+        env:
+          SYMBOLS: ${{ inputs.symbols }}
+          SHARD: ${{ matrix.shard }}
+        run: python hourly.py --symbols "$SYMBOLS" --shard "$SHARD"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hourly-${{ matrix.shard }}
+          path: result/*.parquet
+          if-no-files-found: warn
+
