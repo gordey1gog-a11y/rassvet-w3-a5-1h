@@ -28,7 +28,12 @@ def download(url,path):
 def prior(sym):
     base=f"{RELEASE}/events-v1-{sym}/"
     r=session.get(base+f"minutes_{sym}_complete.json",timeout=60)
-    if r.status_code==404: return
+    if r.status_code==404:
+        from extension import build_years
+        starts={"1000RATSUSDT":"2023-12","1000SATSUSDT":"2023-12","ARKMUSDT":"2023-07","PENDLEUSDT":"2023-07","JTOUSDT":"2023-12","ARUSDT":"2021-09","RSRUSDT":"2020-10","TIAUSDT":"2023-10","FETUSDT":"2023-01"}
+        if sym not in starts: raise ValueError(f"No bounded minute receipt for {sym}")
+        yield from build_years(sym,starts[sym])
+        return
     r.raise_for_status()
     cert=r.json()
     if cert["symbol"]!=sym or cert["guard_blocked"]: raise ValueError("Invalid minute receipt")
@@ -108,6 +113,8 @@ def process(sym,official,lib,canonical,ctx):
     b=pd.concat(frames)
     if b.index.has_duplicates: raise ValueError("Duplicate UTC hours")
     b=b[b.minutes.eq(60)].copy()
+    if official is None:
+        official=pd.DataFrame(columns=["minutes","open","high","low","close"],index=pd.Index([],dtype="int64"))
     official=official.loc[official.minutes.eq(60)].copy()
     official.index=utc(official.index)
     common=official.index.intersection(b.index)
@@ -120,7 +127,12 @@ def process(sym,official,lib,canonical,ctx):
     b["count"]=b.trades
     b["taker_buy_quote_volume"]=b.taker_buy_quote
     b=b.join(pd.concat(shared))
-    x=lib.feature_frame(b,"1h",context=ctx)
+    # Catalogue inputs use the exclusive interval boundary internally.
+    # Return every emitted row to its physical close before external joins.
+    step=pd.Timedelta(milliseconds=1)
+    cctx={k:v.set_axis(v.index+step) for k,v in ctx.items() if v is not None}
+    x=lib.feature_frame(b.set_axis(b.index+step),"1h",context=cctx)
+    x.index=x.index-step
     x=x.loc[:,~x.columns.str.match(r"F_1h__CVD__.*segment")].copy()
     for lag in (1,3,10,30):
         x[f"F_1h__CVD__window_{lag}"]=(2*b.taker_buy_volume-b.volume).rolling(lag).sum().where(b.index.to_series().diff(lag-1).eq(pd.Timedelta(hours=lag-1)))
@@ -167,7 +179,7 @@ def main():
     canonical=verified_module("minute_factors","https://raw.githubusercontent.com/gordey1gog-a11y/rassvet-w3-a2-1m/main/factors.py","876e6e6f0bc93cf04f2d1315299d9ff659f620bd60fac3e4d52430ea6cea397e")
     ctx={s:context(s.upper()+"USDT") for s in ("btc","eth")}
     paths=list(Path("official").rglob(sym+".parquet"))
-    if len(paths)!=1: raise ValueError(paths)
-    process(sym,pd.read_parquet(paths[0]),lib,canonical,ctx)
+    if len(paths)>1: raise ValueError(paths)
+    process(sym,pd.read_parquet(paths[0]) if paths else None,lib,canonical,ctx)
 if __name__=="__main__": main()
 

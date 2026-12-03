@@ -40,4 +40,19 @@ jobs:
           name: panel-${{ matrix.sym }}
           path: panels/
           compression-level: 0
+      - env:
+          SYMBOL: ${{ matrix.sym }}
+        run: python description.py "$SYMBOL"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: description-${{ matrix.sym }}
+          path: |
+            panels/*.turns.parquet
+            panels/*.controls.parquet
+            panels/*.explainer.parquet
+            panels/*.frequency.parquet
+            panels/*.column_order.json
+            descriptive/*.md
+            descriptive/*.csv
+          compression-level: 0
 
